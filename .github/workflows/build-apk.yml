@@ -1,0 +1,22 @@
+name: Build TurboLAN 3D v16.2 APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Find and Unzip latest ZIP
+        run: |
+          ls -la
+          ZIP_FILE="$(find . -maxdepth 2 -name '*.zip' -print0 | while IFS= read -r -d '' f; do
+            ts=$(git log -1 --format='%ct' -- "$f" 2>/dev/null ||
