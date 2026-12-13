@@ -17,6 +17,56 @@ jobs:
 
       - name: Find and Unzip latest ZIP
         run: |
-          ls -la
-          ZIP_FILE="$(find . -maxdepth 2 -name '*.zip' -print0 | while IFS= read -r -d '' f; do
-            ts=$(git log -1 --format='%ct' -- "$f" 2>/dev/null ||
+          python3 - << 'PY'
+          import os, subprocess, zipfile, shutil
+
+          zips = []
+          for root, dirs, files in os.walk("."):
+              dirs[:] = [d for d in dirs if d not in (".git", "_build_src")]
+              for fn in files:
+                  if fn.lower().endswith(".zip"):
+                      p = os.path.join(root, fn)
+                      ts_out = subprocess.check_output(
+                          ["git", "log", "-1", "--format=%ct", "--", p],
+                          stderr=subprocess.DEVNULL
+                      ).decode().strip()
+                      ts = int(ts_out) if ts_out.isdigit() else int(os.path.getmtime(p))
+                      zips.append((ts, p))
+
+          assert zips, "ERROR: Repo mein koi .zip file nahi mili!"
+          zips.sort(reverse=True)
+          latest_zip = zips[0][1]
+          print("Using ZIP:", latest_zip)
+
+          if os.path.exists("_build_src"):
+              shutil.rmtree("_build_src")
+          os.makedirs("_build_src", exist_ok=True)
+          with zipfile.ZipFile(latest_zip, "r") as zf:
+              zf.extractall("_build_src")
+          print("Unzipped successfully! Files:", len(zf.namelist()))
+          PY
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Set up Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Build Debug APK
+        run: |
+          PROJ_DIR="$(dirname "$(find _build_src -maxdepth 5 -name 'settings.gradle.kts' | head -n 1)")"
+          echo "Building in: $PROJ_DIR"
+          cd "$PROJ_DIR"
+          gradle assembleDebug --no-daemon --stacktrace
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: TurboLan3D-v16-2-APK
+          path: "_build_src/**/app/build/outputs/apk/debug/app-debug.apk"
+          
